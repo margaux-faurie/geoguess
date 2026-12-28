@@ -14,6 +14,7 @@ const STORAGE_KEY = 'guessgeo:game';
 const state = {
   game: null, // { id, settings, total, roundsTotal }
   round: null, // the public round being played
+  play: 0, // goes up when a game begins or is left: an answer that arrives for an older one is ignored
   results: [],
   clockOffset: 0, // server time minus browser time, so the countdown matches the server
   pin: null, // { lat, lng }
@@ -204,11 +205,10 @@ function ensurePanorama(panoId, heading) {
 
 // Ask Street View for the panorama first, so a failure says why instead of showing a blank page.
 function loadPanorama(round) {
-  const roundNo = round.round_no;
   const slow = setTimeout(() => notice('Street View is taking a long time to answer. Check your connection.', 'pano'), 10_000);
   new google.maps.StreetViewService().getPanorama({ pano: round.pano_id }, (data, status) => {
     clearTimeout(slow);
-    if (state.round?.round_no !== roundNo) return;
+    if (state.round !== round) return;
     if (status !== google.maps.StreetViewStatus.OK) console.warn('[guessgeo] street view lookup', status);
     if (status !== google.maps.StreetViewStatus.OK || !data?.location?.pano) {
       // Gone from Street View (ZERO_RESULTS): ask the server for another place, once, at no cost.
@@ -229,6 +229,7 @@ function loadPanorama(round) {
 }
 
 async function replaceDeadRound(round) {
+  const play = state.play;
   stopTimer(); // the dead round's clock must not fire a skip while the server finds a new place
   notice('That spot is gone from Street View. Finding another one…', 'pano');
   try {
@@ -241,6 +242,7 @@ async function replaceDeadRound(round) {
     if (body.pano_id === round.pano_id) throw new Error('No other spot is available. Skip this round.');
     startRound(body);
   } catch (e) {
+    if (play !== state.play) return;
     notice(e.message, 'pano');
     if (e.status === 409) return resync();
     startTimer(round);
@@ -260,6 +262,7 @@ function panoOptionsFor(mode) {
 
 async function submit() {
   if (state.busy || document.body.dataset.view !== 'play') return;
+  const play = state.play;
   state.busy = true;
   guessMap.stopPicking();
   stopTimer();
@@ -268,26 +271,30 @@ async function submit() {
       method: 'POST',
       body: JSON.stringify({ guess: state.pin }),
     });
+    if (play !== state.play) return; // the player quit meanwhile
     state.clockOffset = body.server_now - Date.now();
     state.game.total = body.total_score;
     state.results.push(body);
     if (body.error === 'deadline_passed') notice('Time ran out. That round scores 0.', 'timeout');
     showResult(body);
   } catch (e) {
+    if (play !== state.play) return;
     state.busy = false;
     guessMap.startPicking();
     notice(e.message);
     if (e.status === 409) return resync(); // another tab already moved this game on
     // Network or server hiccup: give the clock back (and retry soon if time is already up).
     setTimeout(() => {
-      if (document.body.dataset.view === 'play' && !state.busy) startTimer(state.round);
+      if (play === state.play && document.body.dataset.view === 'play' && !state.busy) startTimer(state.round);
     }, 2000);
   }
 }
 
 async function resync() {
+  const play = state.play;
   try {
     const { body } = await api(`/api/games/${state.game.id}`);
+    if (play !== state.play) return;
     if (body.results.length > state.results.length) {
       // A guess went through but its answer never reached us: show that result before moving on.
       state.results = body.results;
@@ -305,7 +312,7 @@ async function resync() {
       showSummary();
     }
   } catch (e) {
-    notice(e.message);
+    if (play === state.play) notice(e.message);
   }
 }
 
@@ -325,6 +332,9 @@ function showResult(res) {
   const card = $('#result').getBoundingClientRect();
   guessMap.showAnswer(res.guess, res.true, { top: 72, left: 48, right: 48, bottom: Math.round(window.innerHeight - card.top) + 32 });
 
+  state.finished = res.finished;
+  $('#quit').textContent = res.finished ? 'Back to menu' : 'Quit game';
+  if (res.finished) $('#quit-dialog').close(); // nothing left to lose: the question no longer applies
   $('#next').textContent = res.finished ? 'See results' : 'Next round';
   $('#next').onclick = () => {
     clearNotice('timeout');
@@ -334,8 +344,24 @@ function showResult(res) {
   $('#next').focus();
 }
 
+// Leave the current game for the launch screen and forget it, so a reload does not bring it back.
+function toMenu() {
+  state.play += 1;
+  stopTimer();
+  remember(null);
+  state.round = null;
+  state.pin = null;
+  state.busy = false;
+  $('#quit-dialog').close();
+  notice('');
+  setView('setup');
+  $('#setup').scrollTop = 0;
+  $('#setup-form .go').focus({ preventScroll: true });
+}
+
 function showSummary() {
   stopTimer();
+  $('#quit-dialog').close();
   remember(null);
   setView('summary');
   if (!summaryMap) summaryMap = createGuessMap($('#summary-map'), { cooperative: true });
@@ -358,6 +384,9 @@ function showSummary() {
 }
 
 function beginGame(view, resumed = false) {
+  state.play += 1;
+  state.finished = false;
+  $('#quit').textContent = 'Quit game';
   state.game = {
     id: view.game_id,
     settings: view.settings,
@@ -374,6 +403,7 @@ function beginGame(view, resumed = false) {
 }
 
 async function enterRound(roundNo, fromResult = false) {
+  $('#quit-dialog').close();
   setView('loading');
   try {
     const { body } = await api(`/api/games/${state.game.id}/rounds/${roundNo}/start`, { method: 'POST', body: '{}' });
@@ -424,21 +454,24 @@ async function boot() {
   }
 }
 
-$('#setup-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const form = e.currentTarget;
+async function newGame(settings, from) {
   notice('');
   setView('loading');
   try {
     const { body } = await api('/api/games', {
       method: 'POST',
-      body: JSON.stringify({ settings: { movement: form.movement.value, time_limit_s: Number(form.time.value) } }),
+      body: JSON.stringify({ settings }),
     });
     beginGame(body);
   } catch (err) {
-    setView('setup');
+    setView(from);
     notice(err.message);
   }
+}
+$('#setup-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const form = e.currentTarget;
+  newGame({ movement: form.movement.value, time_limit_s: Number(form.time.value) }, 'setup');
 });
 $('#guess-btn').addEventListener('click', submit);
 
@@ -447,6 +480,7 @@ document.addEventListener('keydown', (e) => {
   if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || !(e.key === ' ' || e.key === 'Enter')) return;
   if (e.defaultPrevented) return;
   if (e.target.closest?.('select, input, textarea, button, a, summary, details, [role="button"], [role="link"]')) return;
+  if ($('#quit-dialog').open) return;
   const view = document.body.dataset.view;
   if (view === 'play' && state.pin && !state.busy) {
     e.preventDefault();
@@ -456,6 +490,10 @@ document.addEventListener('keydown', (e) => {
     $('#next').click();
   }
 });
-$('#again').addEventListener('click', () => setView('setup'));
+$('#again').addEventListener('click', () => newGame(state.game.settings, 'summary')); // same rules, new places
+$('#menu').addEventListener('click', toMenu);
+$('#quit').addEventListener('click', () => (state.finished ? toMenu() : $('#quit-dialog').showModal()));
+$('#quit-yes').addEventListener('click', toMenu);
+$('#quit-no').addEventListener('click', () => $('#quit-dialog').close());
 
 boot();

@@ -31,6 +31,8 @@
     <span class="pill" id="hud-timer" hidden></span>
   </div>
 
+  <button type="button" class="pill tool" id="quit">Quit game</button>
+
   <div id="tools">
     <div id="compass" class="compass" role="img" aria-label="Compass"><span id="compass-needle" class="needle"></span><b>N</b></div>
     <button type="button" class="pill tool" id="back-to-start" hidden>Back to start</button>
@@ -103,15 +105,31 @@
   </section>
 
   <section id="summary" class="screen">
-    <div class="panel">
-      <p class="small">Game over</p>
-      <h1 class="display" id="summary-total"></h1>
-      <p class="lead" id="summary-max"></p>
+    <div class="panel summary-panel">
+      <div class="summary-score">
+        <p class="small">Game over</p>
+        <h1 class="display" id="summary-total"></h1>
+        <p class="lead" id="summary-max"></p>
+      </div>
       <div id="summary-map" class="summary-map" aria-label="Map of every round"></div>
-      <ol class="route" id="summary-rounds"></ol>
-      <button type="button" class="btn ink" id="again">Play again</button>
+      <div class="summary-rest">
+        <ol class="route" id="summary-rounds"></ol>
+        <div class="actions">
+          <button type="button" class="btn ink" id="again">Play again</button>
+          <button type="button" class="btn line" id="menu">Back to menu</button>
+        </div>
+      </div>
     </div>
   </section>
+
+  <dialog id="quit-dialog" class="dialog" aria-labelledby="quit-title">
+    <h2 class="project" id="quit-title">Quit this game?</h2>
+    <p class="lead">You go back to the menu and lose this game's score.</p>
+    <div class="actions">
+      <button type="button" class="btn" id="quit-yes">Quit game</button>
+      <button type="button" class="btn line" id="quit-no" autofocus>Keep playing</button>
+    </div>
+  </dialog>
 
   <div id="loading" role="status" aria-label="Loading"><span class="dots"><i></i><i></i><i></i></span></div>
   <p id="notice" role="status" hidden></p>

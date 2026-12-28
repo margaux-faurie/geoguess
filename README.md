@@ -22,7 +22,7 @@ The server owns the game: it picks the places, keeps their coordinates secret un
 
 1. **Choose the rules.** Move around freely, no moving, or no moving, panning or zooming; and a time limit per round, or none.
 2. **Look around.** A Street View panorama fills the screen. A compass shows where north is, and *Back to start* returns you to where you landed.
-3. **Pin it.** The map in the corner grows when you point at it. Click (or press <kbd>Enter</kbd> on the focused map) to drop your pin, then *Guess* or <kbd>Space</kbd>.
+3. **Pin it.** The map in the corner grows when you point at it. Click (or press <kbd>Enter</kbd> on the focused map) to drop your pin, then *Guess* or <kbd>Space</kbd>. *Quit game*, top right, takes you back to the menu at any time.
 4. **See how close you were.** The map fills the screen with your pin, the true place and the great-circle line between them, plus the distance and the score.
 5. **Next round,** with the button or <kbd>Enter</kbd>. After five rounds, a map shows every guess and every answer.
 

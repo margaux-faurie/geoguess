@@ -49,7 +49,9 @@ body { background: var(--paper); color: var(--ink); font: 400 17px/1.6 var(--san
 }
 .btn:disabled { background: var(--paper); border-color: var(--rule); color: var(--ink-muted); cursor: default; }
 .btn.ink { background: var(--ink); color: var(--paper); }
-.btn:focus-visible, select:focus-visible, .home:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.btn.line { background: transparent; border-color: currentColor; color: var(--ink); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.btn:focus-visible, .tool:focus-visible, select:focus-visible, .home:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 /* Views: only what belongs to the current view is shown */
 /* Google Maps rewrites the inline style of the element it renders into (position: relative), which
@@ -70,6 +72,18 @@ body[data-view="play"][data-movement="nmpz"] #lock { display: block; }
 
 #hud { position: fixed; top: var(--space-4); left: 50%; transform: translateX(-50%); z-index: 5; display: none; gap: var(--space-2); }
 body[data-view="play"] #hud, body[data-view="result"] #hud { display: flex; }
+
+/* The way out of a game, top right; the map's zoom buttons move down to make room on a result */
+#quit { position: fixed; top: var(--space-4); right: var(--space-4); z-index: 7; display: none; }
+body[data-view="play"] #quit, body[data-view="result"] #quit { display: block; }
+body[data-view="result"] #guess-map .maplibregl-ctrl-top-right { top: 48px; right: 6px; }
+.dialog {
+  width: min(440px, calc(100vw - 32px)); padding: var(--space-6); color: var(--ink); background: var(--paper);
+  border: 1px solid var(--ink); border-radius: var(--radius-card);
+}
+.dialog::backdrop { background: rgb(12 11 10 / 0.55); }
+.dialog .project { font-size: 32px; }
+.dialog .actions { margin-top: var(--space-6); }
 
 /* Guess map: small bottom right, grows on hover or focus; fills the screen on the result */
 #guess {
@@ -98,7 +112,8 @@ body[data-view="result"] #result { display: block; }
 .meter i { display: block; width: 0; height: 100%; background: var(--orange); border-radius: inherit; transition: width 0.8s; }
 
 /* Opening and closing screens: the one large orange surface */
-.screen { position: fixed; inset: 0; z-index: 8; display: none; align-items: center; justify-content: center; overflow: auto; padding: var(--space-4); }
+.screen { position: fixed; inset: 0; z-index: 8; display: none; align-items: center; justify-content: center; overflow: auto; padding: var(--space-4);
+  background: var(--paper); /* opaque: Street View's own controls stay visible inside a hidden frame */ }
 body[data-view="setup"] #setup, body[data-view="summary"] #summary { display: flex; }
 .panel {
   width: min(760px, 100%); margin: auto; padding: var(--space-12); background: var(--orange);
@@ -137,6 +152,20 @@ body[data-view="result"] .hint { display: none; }
 @media (hover: none) { .hint { display: none; } }
 
 .summary-map { height: 280px; margin: var(--space-6) 0 0; border-radius: var(--radius-card); overflow: hidden; border: 1px solid var(--ink); background: var(--paper); }
+
+/* The end of a game: score and rounds beside the map, so it all fits without scrolling on a computer */
+#summary { padding-top: 64px; } /* clear of the home link */
+body[data-view="summary"] .home { z-index: 9; }
+#summary .route { margin-bottom: var(--space-6); }
+@media (min-width: 900px) {
+  .summary-panel {
+    display: grid; grid-template: auto 1fr / minmax(0, 5fr) minmax(0, 6fr); column-gap: var(--space-8);
+    width: min(1120px, 100%); padding: var(--space-8);
+  }
+  .summary-panel .display { font-size: clamp(46px, 5.6vw, 76px); }
+  .summary-panel .summary-map { grid-area: 1 / 2 / 3 / 3; height: auto; min-height: 400px; margin: 0; }
+  .summary-rest { align-self: end; }
+}
 
 /* ---- Launch screen: the page plays a round by itself behind the form ---- */
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
