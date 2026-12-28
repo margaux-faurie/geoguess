@@ -47,11 +47,19 @@ function dot(className, label) {
   return el;
 }
 
-function lineFeatures(pairs) {
+function lineFeatures(lines) {
   return {
     type: 'FeatureCollection',
-    features: pairs.map(([a, b]) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: greatCircle(a, b) } })),
+    features: lines.map((coordinates) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } })),
   };
+}
+
+// A round's line, moved by whole turns so its middle sits on the main copy of the world. Its two ends
+// are where the pins go: a line over the Pacific would otherwise end on a copy that has no pin.
+function route(guess, truth) {
+  const line = greatCircle(guess, truth);
+  const turn = 360 * Math.round((line[0][0] + line.at(-1)[0]) / 720);
+  return line.map(([lng, lat]) => [lng - turn, lat]);
 }
 
 // Creates a map in `container`. `onPick(latLng)` is called when the player clicks, if picking is on.
@@ -62,7 +70,7 @@ export function createGuessMap(container, { onPick, onError, interactive = true,
     style: STYLE_URL,
     center: WORLD.center,
     zoom: WORLD.zoom,
-    minZoom: 0,
+    minZoom: -2, // a phone-wide map cannot hold the whole world at zoom 0
     renderWorldCopies: true,
     attributionControl: { compact: true },
     dragRotate: false,
@@ -134,8 +142,8 @@ export function createGuessMap(container, { onPick, onError, interactive = true,
     ready.then(() => map.getSource('route').setData(lineFeatures([])));
   }
 
-  function add(className, latLng, label) {
-    const m = new maplibregl.Marker({ element: dot(className, label), anchor: 'center' }).setLngLat([latLng.lng, latLng.lat]).addTo(map);
+  function add(className, lngLat, label) {
+    const m = new maplibregl.Marker({ element: dot(className, label), anchor: 'center' }).setLngLat(lngLat).addTo(map);
     markers.push(m);
   }
 
@@ -170,31 +178,33 @@ export function createGuessMap(container, { onPick, onError, interactive = true,
     showAnswer(guess, truth, padding) {
       picking = false;
       clear();
-      add('answer', truth, 'The place');
-      if (guess) add('pin', guess, 'Your guess');
+      const line = guess ? route(guess, truth) : [[truth.lng, truth.lat]];
+      add('answer', line.at(-1), 'The place');
+      if (guess) add('pin', line[0], 'Your guess');
       map.resize();
       ready.then(() => {
-        map.getSource('route').setData(lineFeatures(guess ? [[guess, truth]] : []));
-        fit(guess ? greatCircle(guess, truth) : [[truth.lng, truth.lat]], guess ? 14 : 5, padding);
+        map.getSource('route').setData(lineFeatures(guess ? [line] : []));
+        fit(line, guess ? 14 : 5, padding);
       });
     },
     // The whole game: every answer, every guess, every line.
     showAll(results) {
       picking = false;
       clear();
-      const pairs = [];
+      const lines = [];
       const coords = [];
       for (const r of results) {
-        add('answer', r.true, `Round ${r.round_no}: the place`);
+        const line = r.guess ? route(r.guess, r.true) : [[r.true.lng, r.true.lat]];
+        add('answer', line.at(-1), `Round ${r.round_no}: the place`);
         if (r.guess) {
-          add('pin', r.guess, `Round ${r.round_no}: your guess`);
-          pairs.push([r.guess, r.true]);
-          coords.push(...greatCircle(r.guess, r.true));
-        } else coords.push([r.true.lng, r.true.lat]);
+          add('pin', line[0], `Round ${r.round_no}: your guess`);
+          lines.push(line);
+        }
+        coords.push(...line);
       }
       map.resize();
       ready.then(() => {
-        map.getSource('route').setData(lineFeatures(pairs));
+        map.getSource('route').setData(lineFeatures(lines));
         fit(coords, 5);
       });
     },
